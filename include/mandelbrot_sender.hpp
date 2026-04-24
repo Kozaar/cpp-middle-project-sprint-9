@@ -3,6 +3,7 @@
 #include "mandelbrot_fractal_utils.hpp"
 #include "types_sfml.hpp"
 
+#include <print>
 #include <stdexec/execution.hpp>
 
 using namespace std::chrono_literals;
@@ -12,7 +13,29 @@ namespace mandelbrot {
 
 static auto MakeComputeSender(RenderSettings settings, ViewPort viewport) {
     static AvrTimeCounter time_counter;
-    return /* Ваш код для вычисления количества итераций, фрактала Мандельброта здесь */ |
+    return ex::then([settings, viewport](FrameBuffer *fb) {
+               time_counter.Start();
+
+               const std::uint32_t width = fb->width;
+               const std::uint32_t height = fb->height;
+
+               for (std::uint32_t y = 0; y < height; ++y) {
+                   for (std::uint32_t x = 0; x < width; ++x) {
+                       const auto complex = Pixel2DToComplex(x, y, viewport, width, height);
+                       const auto iterations =
+                           CalculateIterationsForPoint(complex, settings.max_iterations, settings.escape_radius);
+                       const auto [r, g, b] = IterationsToColor(iterations, settings.max_iterations);
+
+                       const std::size_t idx = (static_cast<std::size_t>(y) * width + x) * 4u;
+                       fb->rgba[idx] = r;
+                       fb->rgba[idx + 1] = g;
+                       fb->rgba[idx + 2] = b;
+                       fb->rgba[idx + 3] = 255;
+                   }
+               }
+
+               return fb;
+           }) |
            ex::then([](FrameBuffer *fb) {
                time_counter.End();
                if (time_counter.Count() % 10 == 0) {
